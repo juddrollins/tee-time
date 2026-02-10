@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:tenfore.golf)",
+      "WebFetch(domain:swan.tenfore.golf)",
+      "Bash(curl:*)",
+      "Bash(python3:*)",
+      "Bash(tr:*)",
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)"
+    ]
+  }
+}
