@@ -33,11 +33,8 @@ export async function getContext(): Promise<BrowserContext> {
     logger.info("Restoring saved auth state");
     context = await b.newContext({ storageState: AUTH_STATE_FILE });
   } else {
-    // Interactive Google login — uses a separate visible browser, then saves state
-    const tempCtx = await b.newContext();
-    await login(tempCtx);
-    // Now load the saved state into a fresh context on the main browser
-    context = await b.newContext({ storageState: AUTH_STATE_FILE });
+    context = await b.newContext();
+    await login(context);
   }
 
   return context;
@@ -49,54 +46,31 @@ export async function getPage(): Promise<Page> {
   return page;
 }
 
-async function login(_ctx: BrowserContext): Promise<void> {
-  logger.info("Logging in to TenFore via Google Sign-In...");
-  logger.info("A browser window will open — please complete the Google sign-in.");
+async function login(ctx: BrowserContext): Promise<void> {
+  logger.info("Logging in to TenFore...");
 
-  // Google blocks automated sign-in from headless browsers, so we always
-  // launch a visible (non-headless) browser for the interactive login flow.
-  const loginBrowser = await chromium.launch({ headless: false });
-  const loginContext = await loginBrowser.newContext();
-  const page = await loginContext.newPage();
-
-  try {
-    await page.goto("https://fox.tenfore.golf/auth/login");
-    await page.waitForLoadState("networkidle");
-
-    // Click the Google sign-in button
-    const googleBtn = page.locator(
-      'a[href*="google"], button:has-text("Google"), [data-provider="google"]'
-    );
-    await googleBtn.first().click();
-
-    // Wait for the user to complete Google auth and be redirected back.
-    // We consider login complete once the URL is on fox.tenfore.golf and
-    // no longer on the login or accounts.google.com pages.
-    await page.waitForURL(
-      (url) => {
-        const host = url.hostname;
-        const path = url.pathname;
-        return (
-          host === "fox.tenfore.golf" &&
-          !path.startsWith("/auth/")
-        );
-      },
-      { timeout: 120_000 }
-    );
-
-    logger.info("Login successful, saving auth state");
-    await loginContext.storageState({ path: AUTH_STATE_FILE });
-  } finally {
-    await page.close();
-    await loginContext.close();
-    await loginBrowser.close();
+  if (!config.TENFORE_EMAIL || !config.TENFORE_PASSWORD) {
+    throw new Error("TENFORE_EMAIL and TENFORE_PASSWORD are required for login");
   }
 
-  // Reload saved state into the main browser context so it picks up cookies
-  if (_ctx) {
-    await _ctx.close();
-    context = null;
-  }
+  const page = await ctx.newPage();
+
+  await page.goto("https://fox.tenfore.golf/auth/login");
+  await page.waitForLoadState("networkidle");
+
+  await page.fill('input[type="email"]', config.TENFORE_EMAIL);
+  await page.fill('input[type="password"]', config.TENFORE_PASSWORD);
+  await page.click('button[type="submit"]');
+
+  // Wait for navigation after login
+  await page.waitForURL("**/fallsroad**", { timeout: 15000 }).catch(() => {
+    // Some logins redirect differently; wait for any navigation
+    return page.waitForLoadState("networkidle", { timeout: 10000 });
+  });
+
+  logger.info("Login successful, saving auth state");
+  await ctx.storageState({ path: AUTH_STATE_FILE });
+  await page.close();
 }
 
 export async function ensureLoggedIn(): Promise<boolean> {
@@ -109,14 +83,12 @@ export async function ensureLoggedIn(): Promise<boolean> {
     if (page.url().includes("/auth/login")) {
       logger.warn("Session expired, re-logging in");
       await page.close();
-      // Clear context and re-login via interactive Google flow
+      // Clear context and re-login
       if (context) await context.close();
       context = null;
       const b = await getBrowser();
-      const tempCtx = await b.newContext();
-      await login(tempCtx);
-      // Reload saved state into new context
-      context = await b.newContext({ storageState: AUTH_STATE_FILE });
+      context = await b.newContext();
+      await login(context);
       return true;
     }
 
