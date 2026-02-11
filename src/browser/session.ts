@@ -97,6 +97,11 @@ export async function loginForBooking(
   context = await b.newContext();
   const page = await context.newPage();
 
+  // Visit the course page first to establish course context — TenFore is
+  // multi-tenant and auth routes require knowing which course is active.
+  await page.goto(`https://fox.tenfore.golf/${config.GOLF_COURSE_VANITY_NAME}`);
+  await page.waitForLoadState("networkidle");
+
   const loginUrl = `https://fox.tenfore.golf/auth/login?returnTo=/tee-time/${teeTimeId}?players=${players}&backToSearch=true`;
 
   await page.goto(loginUrl);
