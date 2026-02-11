@@ -63,7 +63,7 @@ async function login(ctx: BrowserContext): Promise<void> {
   await page.click('button[type="submit"]');
 
   // Wait for navigation after login
-  await page.waitForURL("**/fallsroad**", { timeout: 15000 }).catch(() => {
+  await page.waitForURL(`**/${config.GOLF_COURSE_VANITY_NAME}**`, { timeout: 15000 }).catch(() => {
     // Some logins redirect differently; wait for any navigation
     return page.waitForLoadState("networkidle", { timeout: 10000 });
   });
