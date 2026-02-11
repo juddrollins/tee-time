@@ -88,9 +88,6 @@ export async function runBookingJob(
       "Best tee time selected, booking..."
     );
 
-    // Ensure we're logged in
-    await ensureLoggedIn();
-
     const result = await bookTeeTime(best);
     if (!result.success) {
       const booking = createBooking(

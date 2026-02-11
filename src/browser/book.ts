@@ -96,7 +96,7 @@ export async function bookTeeTime(
     );
 
     // Navigate to the tee time page
-    const teeTimeUrl = `https://fox.tenfore.golf/tee-time/${teeTime.teeTimeId}?players=${config.PREFERRED_PLAYERS}`;
+    const teeTimeUrl = `https://fox.tenfore.golf/tee-time/${teeTime.teeTimeId}?players=${config.PREFERRED_PLAYERS}&backToSearch=true`;
     await page.goto(teeTimeUrl);
     await page.waitForLoadState("networkidle");
 

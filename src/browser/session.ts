@@ -33,8 +33,8 @@ export async function getContext(): Promise<BrowserContext> {
     logger.info("Restoring saved auth state");
     context = await b.newContext({ storageState: AUTH_STATE_FILE });
   } else {
+    logger.info("No saved auth state — creating unauthenticated context");
     context = await b.newContext();
-    await login(context);
   }
 
   return context;
@@ -97,8 +97,7 @@ export async function loginForBooking(
   context = await b.newContext();
   const page = await context.newPage();
 
-  const returnTo = `/tee-time/${teeTimeId}?players=${players}`;
-  const loginUrl = `https://fox.tenfore.golf/auth/login?returnTo=${encodeURIComponent(returnTo)}&backToSearch=true`;
+  const loginUrl = `https://fox.tenfore.golf/auth/login?returnTo=/tee-time/${teeTimeId}?players=${players}&backToSearch=true`;
 
   await page.goto(loginUrl);
   await page.waitForLoadState("networkidle");
