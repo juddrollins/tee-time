@@ -73,6 +73,50 @@ async function login(ctx: BrowserContext): Promise<void> {
   await page.close();
 }
 
+/**
+ * Log in via the /auth/login page with a returnTo parameter so that
+ * TenFore redirects to the tee time page after successful auth.
+ * Returns the page already on the tee time URL, ready for booking.
+ */
+export async function loginForBooking(
+  teeTimeId: number,
+  players: number
+): Promise<Page> {
+  logger.info({ teeTimeId }, "Logging in with returnTo for booking...");
+
+  if (!config.TENFORE_EMAIL || !config.TENFORE_PASSWORD) {
+    throw new Error("TENFORE_EMAIL and TENFORE_PASSWORD are required for login");
+  }
+
+  // Clear stale context so we get a fresh session
+  if (context) await context.close();
+  context = null;
+
+  ensureDirs();
+  const b = await getBrowser();
+  context = await b.newContext();
+  const page = await context.newPage();
+
+  const returnTo = `/tee-time/${teeTimeId}?players=${players}`;
+  const loginUrl = `https://fox.tenfore.golf/auth/login?returnTo=${encodeURIComponent(returnTo)}&backToSearch=true`;
+
+  await page.goto(loginUrl);
+  await page.waitForLoadState("networkidle");
+
+  await page.fill('input[type="email"]', config.TENFORE_EMAIL);
+  await page.fill('input[type="password"]', config.TENFORE_PASSWORD);
+  await page.click('button[type="submit"]');
+
+  // TenFore should redirect to the tee time page via returnTo
+  await page.waitForURL("**/tee-time/**", { timeout: 15000 });
+  await page.waitForLoadState("networkidle");
+
+  logger.info("Login successful, saving auth state");
+  await context.storageState({ path: AUTH_STATE_FILE });
+
+  return page;
+}
+
 export async function ensureLoggedIn(): Promise<boolean> {
   try {
     const page = await getPage();

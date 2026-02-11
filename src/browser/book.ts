@@ -1,5 +1,5 @@
 import type { Page } from "playwright";
-import { getPage, ensureLoggedIn, saveDebugScreenshot } from "./session.js";
+import { getPage, loginForBooking, saveDebugScreenshot } from "./session.js";
 import { config } from "../config.js";
 import { logger } from "../utils/logger.js";
 import type { TeeTimeResult } from "../types.js";
@@ -87,7 +87,7 @@ async function continueBookingFlow(
 export async function bookTeeTime(
   teeTime: TeeTimeResult
 ): Promise<BookingResult> {
-  const page = await getPage();
+  let page = await getPage();
 
   try {
     logger.info(
@@ -96,34 +96,25 @@ export async function bookTeeTime(
     );
 
     // Navigate to the tee time page
-    const teeTimeUrl = `https://fox.tenfore.golf/tee-time/${teeTime.teeTimeId}`;
+    const teeTimeUrl = `https://fox.tenfore.golf/tee-time/${teeTime.teeTimeId}?players=${config.PREFERRED_PLAYERS}`;
     await page.goto(teeTimeUrl);
     await page.waitForLoadState("networkidle");
 
-    // If redirected to login, re-authenticate and retry
-    if (page.url().includes("/auth/login")) {
-      logger.warn("Redirected to login during booking — re-authenticating");
+    // TenFore redirects to /courses (not /auth/login) when not logged in.
+    // If we're not on the tee time page, log in via /auth/login?returnTo=...
+    // which redirects back to the tee time page after successful auth.
+    if (!page.url().includes("/tee-time/")) {
+      logger.warn(
+        { redirectedTo: page.url() },
+        "Not on tee time page — logging in with returnTo"
+      );
       await page.close();
-      await ensureLoggedIn();
+      page = await loginForBooking(teeTime.teeTimeId, config.PREFERRED_PLAYERS);
 
-      // Retry with a fresh page using the renewed session
-      const retryPage = await getPage();
-      try {
-        await retryPage.goto(teeTimeUrl);
-        await retryPage.waitForLoadState("networkidle");
-
-        if (retryPage.url().includes("/auth/login")) {
-          throw new Error("Still redirected to login after re-authentication");
-        }
-
-        // Continue booking on the retry page
-        return await continueBookingFlow(retryPage, teeTime);
-      } catch (retryErr) {
-        const msg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-        logger.error({ err: msg, teeTimeId: teeTime.teeTimeId }, "Booking failed on retry");
-        const screenshotPath = await saveDebugScreenshot(retryPage, "book-error-retry");
-        await retryPage.close();
-        return { success: false, error: msg, screenshotPath };
+      if (!page.url().includes("/tee-time/")) {
+        throw new Error(
+          `Login succeeded but did not redirect to tee time page (landed on ${page.url()})`
+        );
       }
     }
 
