@@ -14,9 +14,9 @@ const envSchema = z.object({
   PREFERRED_PLAYERS: z.coerce.number().default(1),
   PREFERRED_HOLES: z.coerce.number().default(18),
 
-  // TenFore Account
-  TENFORE_EMAIL: z.string().email(),
-  TENFORE_PASSWORD: z.string().min(1),
+  // TenFore Account (optional — only needed for email/password login)
+  TENFORE_EMAIL: z.string().email().optional(),
+  TENFORE_PASSWORD: z.string().min(1).optional(),
 
   // Email / SMTP
   SMTP_HOST: z.string().default("smtp.gmail.com"),
